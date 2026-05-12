@@ -1232,21 +1232,33 @@ def capture_profile():
         progress_label.config(text = 'Capturing...' )
         progress_label.config(foreground = 'red' )
         
+        # The firmware sends active-current samples as continuous binary
+        # 2-byte values after command 'z'. Use read(2), not readline(2),
+        # because the stream is not newline-terminated text.
+        try:
+            ser.reset_input_buffer()
+        except Exception:
+            pass
+
         cmd = 'z'
         bytes_returned = ser.write(cmd.encode())
-        
-      
+        time.sleep(0.05)
+
         offset=time.clock()
-        #while counter < (float(runtime_duration.get())*0.81):   
-        while counter < (float(runtime_duration.get())): 
-            my_file.write(str(t))
-            my_file.write(',')
-            reading.set(ser.readline(2).hex())
-            my_file.write(str(reading.get()))
-            my_file.write('\n')
-            t=t+1
+        #while counter < (float(runtime_duration.get())*0.81):
+        while counter < (float(runtime_duration.get())):
+            data = ser.read(2)
+
+            if len(data) == 2:
+                my_file.write(str(t))
+                my_file.write(',')
+                reading.set(data.hex())
+                my_file.write(str(reading.get()))
+                my_file.write('\n')
+                t=t+1
+
             root.update()
-        
+
             counter = time.clock()-offset
             cntr.set(counter)
             profile_frame.update()
@@ -1265,11 +1277,20 @@ def capture_profile():
     with open('raw_byte_file.txt', 'r')as csvfile:
         t=0
         inp = csv.reader(csvfile, delimiter = ',')
-        for row in inp:        
-            if round((int(row[1],16)*LSB)/float(sense_resistor.get()),5) < 500 \
-                  and round((int(row[1],16)*LSB)/float(sense_resistor.get()),5) > 0.0:
+        for row in inp:
+            if len(row) < 2 or row[1].strip() == '':
+              u=u+1
+              continue
+
+            try:
+              current_val = round((int(row[1],16)*LSB)/float(sense_resistor.get()),5)
+            except ValueError:
+              u=u+1
+              continue
+
+            if current_val < 500 and current_val > 0.0:
               x.append(t)
-              y.append(round((int(row[1],16)*LSB)/float(sense_resistor.get()),5))
+              y.append(current_val)
               t=t+1
             else:
               u=u+1  #Do Nothing
